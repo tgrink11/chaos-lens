@@ -23,9 +23,50 @@
       .group-header th { border-bottom: 1px solid #cbd5e1; }
       .col-group-fractals { background: #fefce8; } /* subtle yellow tint */
       .col-group-trend    { background: #f0f9ff; } /* subtle blue tint */
+
+      /* Definitions. Hover shows the native title; tap, click or keyboard
+         focus shows the same text in #tip-pop (script at the bottom). The
+         dotted underline or the (i) button is the visible cue. */
+      .tip { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+      .tip-click { cursor: help; }
+      .info-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 16px; height: 16px; margin-left: 3px; padding: 0;
+        border: 1px solid #114f78; border-radius: 50%;
+        background: #fff; color: #114f78;
+        font: 700 11px/1 Georgia, 'Times New Roman', serif; font-style: italic;
+        text-transform: none; cursor: help; vertical-align: middle;
+      }
+      .tip:focus-visible, .info-btn:focus-visible { outline: 2px solid #114f78; outline-offset: 2px; }
+      #tip-pop {
+        position: fixed; z-index: 60; max-width: min(340px, calc(100vw - 16px));
+        background: #1a1a1a; color: #fff; font-size: 13px; line-height: 1.45; font-weight: 400;
+        text-transform: none; letter-spacing: normal; text-align: left;
+        padding: 8px 10px; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,.25);
+      }
+      #tip-pop[hidden] { display: none; }
+
+      /* Stale-data banner and legend, in the host site's palette. */
+      #stale-banner { background: #fef5e0; border-bottom: 2px solid #b8860b; color: #4a3600; }
+      #legend { background: #fff; border: 1px solid #d0d5dd; border-radius: 4px; }
+      #legend .legend-head { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #114f78; }
     </style>
   </head>
   <body class="bg-slate-50 text-slate-900">
+    <!-- Stale-data banner: full width, above everything. Shown when the scan
+         is older than usual or when individual rows have stopped refreshing
+         (logic in load() below). Icon + the word "Warning" + text, so it
+         never relies on the amber colour alone. -->
+    <div id="stale-banner" class="hidden" role="alert">
+      <div class="px-6 py-3 flex items-start gap-3 text-sm leading-snug">
+        <span aria-hidden="true" class="text-xl leading-none">&#9888;</span>
+        <div>
+          <div class="mono font-bold uppercase tracking-wide">Warning: data may be out of date</div>
+          <div id="stale-banner-text" class="mt-0.5"></div>
+        </div>
+      </div>
+    </div>
+    <div id="tip-pop" role="tooltip" hidden></div>
     <header class="border-b border-slate-200 bg-white">
       <div class="px-6 py-5 flex items-center justify-between flex-wrap gap-4">
         <div class="flex items-center gap-4">
@@ -66,22 +107,14 @@
                (covers a missed cron run; normal weekday gap is <24h, weekend
                gap is up to ~72h Sunday→Monday). -->
           <div class="text-right ml-2 mono leading-tight">
-            <div class="text-[11px] uppercase tracking-wide text-slate-500">Rating column reflects</div>
+            <div class="text-[12px] uppercase tracking-wide text-slate-500">Rating column reflects</div>
             <div class="text-sm font-semibold text-slate-800" id="last-scanned-label">—</div>
             <div class="text-xs text-slate-500 mt-0.5">
               <span id="last-scanned">—</span>
               · <span id="row-count" class="text-slate-700">—</span> symbols
             </div>
-            <div id="staleness-warning" class="hidden mt-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-0.5 inline-block">
-              Data is older than usual — next scan ~22:00 UTC weekdays
-            </div>
-            <!-- Per-row stale count — surfaces when ANY individual row is
-                 >3 weekdays behind even if the global scan ran recently.
-                 (CORZ scenario: the table refreshes nightly but specific
-                 symbols silently fail and freeze for weeks.) -->
-            <div id="row-stale-warning" class="hidden mt-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-0.5 inline-block">
-              <span id="row-stale-count">0</span> symbol(s) have not refreshed in >3 weekdays — see "⚠ stale" chips in the table
-            </div>
+            <!-- The stale-data warnings that used to sit here as small chips are now
+                 the full-width #stale-banner at the top of the page. -->
           </div>
         </div>
       </div>
@@ -137,10 +170,10 @@
                   <tr><th class="px-2 py-1.5 text-left border-b border-slate-300">SMA tier ↓ / Fractal →</th><th class="px-2 py-1.5 border-b border-slate-300">STRONG confirmation</th><th class="px-2 py-1.5 border-b border-slate-300">INDECISIVE</th><th class="px-2 py-1.5 border-b border-slate-300">WEAK confirmation</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
-                  <tr><td class="px-2 py-1.5 font-semibold">STRONG (above 15/62/200)</td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-emerald-600 text-white font-bold">STRONG ACCUMULATION</span><br><span class="text-[9px] text-slate-500">(<strong class="text-red-700">DON'T CHASE</strong> if &gt;75% above 200d)</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-semibold">ACCUMULATING</span><br><span class="text-[9px] text-slate-500">(<strong class="text-red-700">DON'T CHASE</strong> if &gt;75% above 200d)</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-orange-100 text-orange-800">TOPPING</span></td></tr>
-                  <tr><td class="px-2 py-1.5 font-semibold">TRENDING (above 62 &amp; 200)</td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-semibold">ACCUMULATING</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">NO IDEA</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-orange-200 text-orange-900 font-semibold">DISTRIBUTING</span></td></tr>
-                  <tr><td class="px-2 py-1.5 font-semibold">WATCH (above 200 only)</td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-emerald-50 text-emerald-700">BUILDING BASE</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">NO IDEA</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-red-100 text-red-800 font-bold">DISTRIBUTION</span></td></tr>
-                  <tr><td class="px-2 py-1.5 font-semibold">SPECULATIVE (below 200)</td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800">SPECULATIVE</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800">SPECULATIVE</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-red-100 text-red-800 font-bold">DISTRIBUTION</span></td></tr>
+                  <tr><td class="px-2 py-1.5 font-semibold">STRONG (above 15/62/200)</td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-emerald-600 text-white font-bold">STRONG ACCUMULATION</span><br><span class="text-[12px] text-slate-500">(<strong class="text-red-700">DON'T CHASE</strong> if &gt;75% above 200d)</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-emerald-100 text-emerald-800 font-semibold">ACCUMULATING</span><br><span class="text-[12px] text-slate-500">(<strong class="text-red-700">DON'T CHASE</strong> if &gt;75% above 200d)</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-orange-100 text-orange-800">TOPPING</span></td></tr>
+                  <tr><td class="px-2 py-1.5 font-semibold">TRENDING (above 62 &amp; 200)</td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-emerald-100 text-emerald-800 font-semibold">ACCUMULATING</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-slate-100 text-slate-600">NO IDEA</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-orange-200 text-orange-900 font-semibold">DISTRIBUTING</span></td></tr>
+                  <tr><td class="px-2 py-1.5 font-semibold">WATCH (above 200 only)</td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-emerald-50 text-emerald-700">BUILDING BASE</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-slate-100 text-slate-600">NO IDEA</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-red-100 text-red-800 font-bold">DISTRIBUTION</span></td></tr>
+                  <tr><td class="px-2 py-1.5 font-semibold">SPECULATIVE (below 200)</td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-amber-100 text-amber-800">SPECULATIVE</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-amber-100 text-amber-800">SPECULATIVE</span></td><td class="px-2 py-1.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-red-100 text-red-800 font-bold">DISTRIBUTION</span></td></tr>
                 </tbody>
               </table>
             </div>
@@ -149,15 +182,15 @@
           <section>
             <h2 class="text-base font-semibold text-slate-900 mb-2">What each Rating means for action</h2>
             <div class="space-y-1.5 ml-1">
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-emerald-600 text-white font-bold mr-2">STRONG ACCUMULATION</span> <strong>Own / add aggressively.</strong> Clearest, most-confirmed setup.</div>
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-red-600 text-white font-bold ring-2 ring-red-700 mr-2">DON'T CHASE</span> <strong>Do NOT initiate.</strong> Structurally still bullish but price is &gt;75% above the 200-day SMA — parabolic / blow-off territory. Wait for a meaningful pullback (toward 15-day or 62-day SMA) before considering an entry. If you own it, consider scaling back into strength.</div>
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-semibold mr-2">ACCUMULATING</span> <strong>Own / add on weakness.</strong> Trend is real and intact.</div>
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-emerald-50 text-emerald-700 mr-2">BUILDING BASE</span> <strong>Watch.</strong> Early-stage recovery; wait for 62-day cross before adding aggressively.</div>
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600 mr-2">NO IDEA</span> <strong>Hold what you have.</strong> Mixed signals; don't initiate.</div>
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-orange-100 text-orange-800 mr-2">TOPPING</span> <strong>Trim into strength.</strong> Price still stacked bullishly but fractals are weakening — late-stage.</div>
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-orange-200 text-orange-900 font-semibold mr-2">DISTRIBUTING</span> <strong>Reduce exposure.</strong> Selling pressure starting beneath the trend.</div>
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-red-100 text-red-800 font-bold mr-2">DISTRIBUTION</span> <strong>Exit / avoid.</strong> Clear distribution; either lost the 200-day or fractal structure broken down.</div>
-              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800 mr-2">SPECULATIVE</span> <strong>Speculative reclaim plays only.</strong> Below the 200-day; structurally dead money in most cases.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-emerald-600 text-white font-bold mr-2">STRONG ACCUMULATION</span> <strong>Own / add aggressively.</strong> Clearest, most-confirmed setup.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-red-600 text-white font-bold ring-2 ring-red-700 mr-2">DON'T CHASE</span> <strong>Do NOT initiate.</strong> Structurally still bullish but price is &gt;75% above the 200-day SMA — parabolic / blow-off territory. Wait for a meaningful pullback (toward 15-day or 62-day SMA) before considering an entry. If you own it, consider scaling back into strength.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-emerald-100 text-emerald-800 font-semibold mr-2">ACCUMULATING</span> <strong>Own / add on weakness.</strong> Trend is real and intact.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-emerald-50 text-emerald-700 mr-2">BUILDING BASE</span> <strong>Watch.</strong> Early-stage recovery; wait for 62-day cross before adding aggressively.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-slate-100 text-slate-600 mr-2">NO IDEA</span> <strong>Hold what you have.</strong> Mixed signals; don't initiate.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-orange-100 text-orange-800 mr-2">TOPPING</span> <strong>Trim into strength.</strong> Price still stacked bullishly but fractals are weakening — late-stage.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-orange-200 text-orange-900 font-semibold mr-2">DISTRIBUTING</span> <strong>Reduce exposure.</strong> Selling pressure starting beneath the trend.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-red-100 text-red-800 font-bold mr-2">DISTRIBUTION</span> <strong>Exit / avoid.</strong> Clear distribution; either lost the 200-day or fractal structure broken down.</div>
+              <div><span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-amber-100 text-amber-800 mr-2">SPECULATIVE</span> <strong>Speculative reclaim plays only.</strong> Below the 200-day; structurally dead money in most cases.</div>
             </div>
           </section>
 
@@ -297,6 +330,28 @@
         <input id="search" type="search" placeholder="Filter by symbol…" class="text-sm border border-slate-300 rounded-md px-3 py-1.5 w-56" />
       </div>
 
+      <!-- Legend for the pills and badges in the table. Underlined terms carry
+           a definition: hover, tap, or Tab to them. -->
+      <div id="legend" class="mb-4 px-3 py-2.5 text-[13px] text-slate-700 leading-relaxed" aria-label="Legend">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          <span class="legend-head text-[12px]">Legend</span>
+          <span><span class="inline-block px-1.5 py-0.5 rounded text-[12px] mono bg-emerald-100 text-emerald-800">$50.00 &#9650;</span> price above that moving average</span>
+          <span><span class="inline-block px-1.5 py-0.5 rounded text-[12px] mono bg-red-100 text-red-800">$50.00 &#9660;</span> price below it</span>
+          <span><span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium text-emerald-700 bg-emerald-50">bullish</span> <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium text-amber-700 bg-amber-50">neutral</span> <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium text-red-700 bg-red-50">bearish</span> 15-day and 62-day directional read</span>
+          <span>Conv: <span class="mono">+</span> bullish setup, <span class="mono">&minus;</span> bearish setup</span>
+          <span><span class="mono text-[12px]">top 5%</span> / <span class="mono text-[12px]">bot 8%</span> under <span class="tip" tabindex="0" title="H = Hurst exponent: whether moves tend to continue in the same direction or reverse. 0.55 or higher = persistent trend (passes the confirmation gate). 0.50 = random walk. Below 0.50 = mean-reverting.">H</span>, <span class="tip" tabindex="0" title="D = Higuchi fractal dimension (Box dim): whether the price path is smooth or chaotic. 1.20 or lower = smooth trending path (passes the confirmation gate). Above 1.20 = chaotic / rough.">D</span>, <span class="tip" tabindex="0" title="Λ = Lambda (lacunarity): whether volatility is uniform or comes in clusters. 1.25 or lower = uniform volatility (passes the confirmation gate). Above 1.25 = clustered / gappy.">&Lambda;</span>: rank among the symbols on this page</span>
+          <span>Mood:
+            <span class="tip font-medium text-emerald-700" tabindex="0" title="Euphoria: the stock is trending up with healthy structure. Informational only: Mood does not drive the Rating.">Euphoria</span>,
+            <span class="tip font-medium text-purple-700" tabindex="0" title="Stealth (Stealth Build): quiet accumulation is happening, often a precursor to a move higher. Informational only: Mood does not drive the Rating.">Stealth</span>,
+            <span class="tip font-medium text-red-700" tabindex="0" title="Panic: the stock is breaking down with high fear. Informational only: Mood does not drive the Rating.">Panic</span>,
+            <span class="tip font-medium text-amber-800" tabindex="0" title="Grind: no clear emotional edge in the price action. Informational only: Mood does not drive the Rating.">Grind</span>
+          </span>
+          <span><span class="tip inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-red-600 text-white font-bold ring-2 ring-red-700" tabindex="0" title="DON&#39;T CHASE: price is more than 75% above its 200-day moving average. Structurally the trend is still bullish, but the model reads the entry as passed and waits for a meaningful pullback toward the 15-day or 62-day SMA.">DON'T CHASE</span> more than 75% above the 200-day average</span>
+          <span><span class="inline-flex items-center text-[12px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">&#9888; stale 5d</span> row not refreshed in more than 3 weekdays</span>
+        </div>
+        <div class="mt-1.5 text-slate-600">Underlined terms and <span class="info-btn" aria-hidden="true" style="cursor:default;margin-left:0">i</span> buttons have a definition: hover, tap, or Tab to them. Rating badges are explained under &ldquo;How this works&rdquo;. Educational use only, not investment advice.</div>
+      </div>
+
       <!-- Loading / error state -->
       <div id="status" class="py-12 text-center text-slate-500">Loading scores…</div>
 
@@ -313,24 +368,24 @@
               <th rowspan="2" class="sortable px-2 py-2.5 text-left align-middle" data-sort="symbol">Symbol<span class="sort-arrow"></span></th>
               <th rowspan="2" class="sortable px-2 py-2.5 text-right align-middle" data-sort="price" title="Most recent EOD close. The cron runs at 22:00 UTC weekdays (~2h after the US market close), so during the trading day this is yesterday's close — not an intraday quote. See the 'Rating column reflects' label in the header for the exact date. Use the ⚡ Intraday overlay button if you want a live-price view.">
                 Price<br>
-                <span class="text-[9px] font-normal normal-case text-slate-400" id="price-as-of-label">EOD close</span>
+                <span class="text-[12px] font-normal normal-case text-slate-500 whitespace-nowrap" id="price-as-of-label">EOD close</span>
                 <span class="sort-arrow"></span>
               </th>
               <th rowspan="2" class="sortable px-2 py-2.5 text-left align-middle" data-sort="list_type">List<span class="sort-arrow"></span></th>
               <th rowspan="2" class="sortable px-2 py-2.5 text-center align-middle" data-sort="rating" title="1880 Quant Analyzer Rating. Synthesis of: (1) SMA tier — where price sits relative to the 15 / 62 / 200-day moving averages, and (2) fractal confirmation — whether Hurst / Box dim / Lambda confirm a real trend. The combined Rating tells you whether a stock is accumulating, distributing, or indecisive.">Rating<span class="sort-arrow"></span></th>
-              <th colspan="7" class="col-group-fractals px-2 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-yellow-800 border-l border-r border-slate-200">Fractals: Trend Confirmation</th>
-              <th colspan="3" class="col-group-trend px-2 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-sky-800 border-r border-slate-200">Trend</th>
+              <th colspan="7" class="col-group-fractals px-2 py-1.5 text-center text-[12px] font-semibold uppercase tracking-wider text-yellow-800 border-l border-r border-slate-200">Fractals: Trend Confirmation</th>
+              <th colspan="3" class="col-group-trend px-2 py-1.5 text-center text-[12px] font-semibold uppercase tracking-wider text-sky-800 border-r border-slate-200">Trend</th>
               <th rowspan="2" class="sortable px-2 py-2.5 text-center align-middle" data-sort="range_pos" title="Probable trading range from volatility + lacunarity. LRR = low (buy zone), TRR = top (sell zone). Marker shows where today's close sits within the band.">Trading Range<span class="sort-arrow"></span></th>
               <th rowspan="2" class="px-2 py-2.5 text-center align-middle" title="Click 'Get AI take' on any row to run Claude on that ticker. First click costs ~$0.01; cached for 24h.">AI Take</th>
             </tr>
             <tr>
               <th class="sortable col-group-fractals px-2 py-2 text-left border-l border-slate-200" data-sort="short_term_direction" title="15-day directional read. Bullish / Neutral / Bearish — derived from the short-term horizon engine.">15-Day<span class="sort-arrow"></span></th>
               <th class="sortable col-group-fractals px-2 py-2 text-left" data-sort="medium_term_direction" title="62-day directional read. Bullish / Neutral / Bearish — derived from the medium-term horizon engine.">62-Day<span class="sort-arrow"></span></th>
-              <th class="sortable col-group-fractals px-2 py-2 text-right" data-sort="hurst" title="Hurst exponent. ≥ 0.55 = persistent trend (passes confirmation gate). 0.50 = random walk. < 0.50 = mean-reverting.">H<span class="sort-arrow"></span></th>
-              <th class="sortable col-group-fractals px-2 py-2 text-right" data-sort="box_dim" title="Higuchi fractal dimension. ≤ 1.20 = smooth trending path (passes confirmation gate). > 1.20 = chaotic / rough.">D<span class="sort-arrow"></span></th>
-              <th class="sortable col-group-fractals px-2 py-2 text-right" data-sort="lambda" title="Lacunarity. ≤ 1.25 = uniform volatility (passes confirmation gate). > 1.25 = clustered / gappy.">Λ<span class="sort-arrow"></span></th>
+              <th class="sortable col-group-fractals px-2 py-2 text-right" data-sort="hurst" title="H = Hurst exponent: whether moves tend to continue in the same direction or reverse. 0.55 or higher = persistent trend (passes the confirmation gate). 0.50 = random walk. Below 0.50 = mean-reverting."><span class="tip">H</span><button type="button" class="info-btn" aria-label="What is H? H = Hurst exponent: whether moves tend to continue in the same direction or reverse. 0.55 or higher = persistent trend (passes the confirmation gate). 0.50 = random walk. Below 0.50 = mean-reverting." title="H = Hurst exponent: whether moves tend to continue in the same direction or reverse. 0.55 or higher = persistent trend (passes the confirmation gate). 0.50 = random walk. Below 0.50 = mean-reverting.">i</button><span class="sort-arrow"></span></th>
+              <th class="sortable col-group-fractals px-2 py-2 text-right" data-sort="box_dim" title="D = Higuchi fractal dimension (Box dim): whether the price path is smooth or chaotic. 1.20 or lower = smooth trending path (passes the confirmation gate). Above 1.20 = chaotic / rough."><span class="tip">D</span><button type="button" class="info-btn" aria-label="What is D? D = Higuchi fractal dimension (Box dim): whether the price path is smooth or chaotic. 1.20 or lower = smooth trending path (passes the confirmation gate). Above 1.20 = chaotic / rough." title="D = Higuchi fractal dimension (Box dim): whether the price path is smooth or chaotic. 1.20 or lower = smooth trending path (passes the confirmation gate). Above 1.20 = chaotic / rough.">i</button><span class="sort-arrow"></span></th>
+              <th class="sortable col-group-fractals px-2 py-2 text-right" data-sort="lambda" title="Λ = Lambda (lacunarity): whether volatility is uniform or comes in clusters. 1.25 or lower = uniform volatility (passes the confirmation gate). Above 1.25 = clustered / gappy."><span class="tip">Λ</span><button type="button" class="info-btn" aria-label="What is Lambda? Λ = Lambda (lacunarity): whether volatility is uniform or comes in clusters. 1.25 or lower = uniform volatility (passes the confirmation gate). Above 1.25 = clustered / gappy." title="Λ = Lambda (lacunarity): whether volatility is uniform or comes in clusters. 1.25 or lower = uniform volatility (passes the confirmation gate). Above 1.25 = clustered / gappy.">i</button><span class="sort-arrow"></span></th>
               <th class="sortable col-group-fractals px-2 py-2 text-right" data-sort="conviction" title="Composite conviction score: rewards alignment of 15-day + 62-day + prediction + mood + low D. Positive = bullish setup, negative = bearish setup. Informational only — no longer drives the Rating.">Conv<span class="sort-arrow"></span></th>
-              <th class="sortable col-group-fractals px-2 py-2 text-left border-r border-slate-200" data-sort="mood" title="Algorithmic mood read. Euphoria / Stealth Build / Panic / Grind. Informational only — no longer drives the Rating.">Mood<span class="sort-arrow"></span></th>
+              <th class="sortable col-group-fractals px-2 py-2 text-left border-r border-slate-200" data-sort="mood" title="Mood = the market psychology read for each stock. Euphoria: trending up with healthy structure. Stealth (Stealth Build): quiet accumulation, often a precursor to a move higher. Panic: breaking down with high fear. Grind: no clear emotional edge in the price action. Informational only: Mood does not drive the Rating."><span class="tip">Mood</span><button type="button" class="info-btn" aria-label="What is Mood? Mood = the market psychology read for each stock. Euphoria: trending up with healthy structure. Stealth (Stealth Build): quiet accumulation, often a precursor to a move higher. Panic: breaking down with high fear. Grind: no clear emotional edge in the price action. Informational only: Mood does not drive the Rating." title="Mood = the market psychology read for each stock. Euphoria: trending up with healthy structure. Stealth (Stealth Build): quiet accumulation, often a precursor to a move higher. Panic: breaking down with high fear. Grind: no clear emotional edge in the price action. Informational only: Mood does not drive the Rating.">i</button><span class="sort-arrow"></span></th>
               <th class="col-group-trend px-2 py-2 text-center" title="15-day Simple Moving Average. Green pill = price above; red = below.">15 SMA</th>
               <th class="col-group-trend px-2 py-2 text-center" title="62-day Simple Moving Average. The medium-term trend line — being above this puts a stock in the TRENDING tier.">62 SMA</th>
               <th class="col-group-trend px-2 py-2 text-center border-r border-slate-200" title="200-day Simple Moving Average. The line of last resort — nothing structurally good happens below it.">200 SMA</th>
@@ -340,7 +395,7 @@
         </table>
       </div>
 
-      <div class="mt-4 text-xs text-slate-400 text-center">
+      <div class="mt-4 text-xs text-slate-500 text-center">
         Fractal scores generated by the chaos-lens engine. Educational use only — not investment advice.
       </div>
     </main>
@@ -365,9 +420,8 @@
         rows: $('#rows'),
         lastScanned: $('#last-scanned'),
         lastScannedLabel: $('#last-scanned-label'),
-        stalenessWarning: $('#staleness-warning'),
-        rowStaleWarning: $('#row-stale-warning'),
-        rowStaleCount: $('#row-stale-count'),
+        staleBanner: $('#stale-banner'),
+        staleBannerText: $('#stale-banner-text'),
         rowCount: $('#row-count'),
         search: $('#search'),
         priceAsOfLabel: $('#price-as-of-label'),
@@ -430,7 +484,7 @@
         EUPHORIA: 'text-emerald-700',
         PANIC: 'text-red-700',
         STEALTH_BUILD: 'text-purple-700',
-        GRIND: 'text-amber-700',
+        GRIND: 'text-amber-800',
       };
 
       const MOOD_LABEL = {
@@ -440,8 +494,25 @@
         GRIND: 'Grind',
       };
 
+      // One-line definitions, shown on hover (title) and on tap / focus
+      // (#tip-pop). Wording from KERRY-FRACTAL-SCORES-VIDEO-SCRIPT.md,
+      // "The Mood Column"; keep the legend above the table in step.
+      const MOOD_TIP = {
+        EUPHORIA: 'Euphoria: the stock is trending up with healthy structure. Informational only: Mood does not drive the Rating.',
+        PANIC: 'Panic: the stock is breaking down with high fear. Informational only: Mood does not drive the Rating.',
+        STEALTH_BUILD: 'Stealth (Stealth Build): quiet accumulation is happening, often a precursor to a move higher. Informational only: Mood does not drive the Rating.',
+        GRIND: 'Grind: no clear emotional edge in the price action. Informational only: Mood does not drive the Rating.',
+      };
+
       function pill(text, classes) {
         return `<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${classes}">${text}</span>`;
+      }
+
+      // One date format on the page: "Nov 30, 2026".
+      const DATE_FMT = { month: 'short', day: 'numeric', year: 'numeric' };
+      function fmtDate(d) {
+        const dt = d instanceof Date ? d : new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? d + 'T12:00:00' : d);
+        return Number.isFinite(dt.getTime()) ? dt.toLocaleDateString('en-US', DATE_FMT) : String(d ?? '');
       }
 
       function fmtPrice(v) {
@@ -563,14 +634,14 @@
       // muted slate so it doesn't dominate the cell.
       function pctBadge(pct) {
         if (pct == null) return '';
-        let cls = 'text-slate-400';
+        let cls = 'text-slate-500';
         let label;
         if (pct >= 90) { cls = 'text-emerald-700 font-medium'; label = `top ${100 - pct}%`; }
         else if (pct >= 75) { cls = 'text-emerald-600'; label = `${pct}th`; }
         else if (pct <= 10) { cls = 'text-red-700 font-medium'; label = `bot ${pct}%`; }
         else if (pct <= 25) { cls = 'text-red-600'; label = `${pct}th`; }
         else { label = `${pct}th`; }
-        return `<div class="text-[10px] ${cls} leading-tight">${label}</div>`;
+        return `<div class="text-[12px] ${cls} leading-tight whitespace-nowrap">${label}</div>`;
       }
 
       // Renders the prior-5-days mini-row that sits under today's conviction.
@@ -579,22 +650,22 @@
       // for attention.
       function convictionHistoryHtml(history) {
         if (!Array.isArray(history) || history.length === 0) {
-          return '<div class="text-[10px] text-slate-300 mt-0.5">no prior days</div>';
+          return '<div class="text-[12px] text-slate-500 mt-0.5">no prior days</div>';
         }
         // Show oldest → newest (left → right) so the rightmost value sits
         // closest to today's number, reading like a timeline up to "now."
         const ordered = [...history].reverse();
         const cells = ordered.map((h) => {
           const v = h?.value;
-          if (!Number.isFinite(v)) return '<span class="text-slate-300">·</span>';
+          if (!Number.isFinite(v)) return '<span class="text-slate-500">·</span>';
           const cls = v >= 1.0 ? 'text-emerald-600'
                     : v <= -1.0 ? 'text-red-600'
-                    : 'text-slate-400';
-          const title = h.date ? `${h.date}: ${(v >= 0 ? '+' : '') + v.toFixed(2)}` : '';
+                    : 'text-slate-500';
+          const title = h.date ? `${fmtDate(h.date)}: ${(v >= 0 ? '+' : '') + v.toFixed(2)}` : '';
           const text = (v >= 0 ? '+' : '') + v.toFixed(1);
           return `<span class="${cls}" title="${title}">${text}</span>`;
         }).join(' ');
-        return `<div class="text-[10px] mono mt-0.5" title="Prior ${ordered.length} day(s) — oldest left, most recent right">${cells}</div>`;
+        return `<div class="text-[12px] mono mt-0.5 whitespace-nowrap" title="Prior ${ordered.length} day(s) — oldest left, most recent right">${cells}</div>`;
       }
 
       // Trend cell: 4 small pills (9, 15, 62, 200) colored by whether
@@ -606,14 +677,14 @@
       // indicating whether price is above (green ▲) or below (red ▼).
       function smaPill(price, val, label) {
         if (val == null || !Number.isFinite(val) || !Number.isFinite(price)) {
-          return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] mono bg-slate-100 text-slate-400" title="${label}-day SMA: insufficient history">—</span>`;
+          return `<span class="inline-block px-1.5 py-0.5 rounded text-[12px] mono bg-slate-100 text-slate-500" title="${label}-day SMA: insufficient history">—</span>`;
         }
         const above = price > val;
         const cls = above ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800';
         const arrow = above ? '▲' : '▼';
         const pctGap = ((price - val) / val) * 100;
         const tooltip = `${label}-day SMA: $${val.toFixed(2)} · price ${pctGap >= 0 ? '+' : ''}${pctGap.toFixed(1)}%`;
-        return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] mono ${cls}" title="${tooltip}">$${val.toFixed(2)} ${arrow}</span>`;
+        return `<span class="inline-block px-1.5 py-0.5 rounded text-[12px] mono whitespace-nowrap ${cls}" title="${tooltip}">$${val.toFixed(2)} ${arrow}</span>`;
       }
 
       // Legacy combined-trend cell — kept for any external callers but
@@ -640,7 +711,7 @@
       };
 
       function setupBadgeHtml(setup) {
-        if (!setup) return '<span class="text-slate-400 text-xs">—</span>';
+        if (!setup) return '<span class="text-slate-500 text-xs">—</span>';
         const cfg = SETUP_CONFIG[setup];
         if (!cfg) return `<span class="text-xs">${setup}</span>`;
         return `<span class="inline-flex items-center px-2 py-0.5 rounded text-xs ${cfg.cls}" title="${cfg.title}">${cfg.label}</span>`;
@@ -671,12 +742,12 @@
           parts.push(r._phase.toLowerCase());
         }
         if (parts.length === 0) return '';
-        return ` <span class="text-[9px] font-normal opacity-80">— ${parts.join(' · ')}</span>`;
+        return ` <span class="text-[12px] font-normal opacity-80">— ${parts.join(' · ')}</span>`;
       }
 
       function ratingBadgeHtml(r) {
         const rating = r._rating;
-        if (!rating) return '<span class="text-slate-400 text-xs">—</span>';
+        if (!rating) return '<span class="text-slate-500 text-xs">—</span>';
         const cls = ratingBadgeCls(rating);
         // Subscriber-friendly explanation goes in the badge tooltip — saves
         // the dedicated "Why" column, keeps the explanation one hover away.
@@ -687,15 +758,19 @@
         // analytical info. They scan the red headline first, but the
         // context is one glance away.
         const structuralSubline = (rating === "DON'T CHASE" && r._structuralRating && r._structuralRating !== rating)
-          ? `<div class="text-[9px] text-slate-500 mt-0.5 font-normal">structurally ${r._structuralRating.toLowerCase()}</div>`
+          ? `<div class="text-[12px] text-slate-500 mt-0.5 font-normal">structurally ${r._structuralRating.toLowerCase()}</div>`
           : '';
         // Stale rows get a desaturated badge + clear "not current" tooltip
         // so subscribers can never mistake a stale Rating for a fresh one.
         if (r._isStale) {
           const staleReason = `STALE — last scored ${r._weekdaysOld} weekday(s) ago. Underlying market conditions have likely changed; do not trade on this Rating until it refreshes.`.replace(/"/g, '&quot;');
-          return `<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] bg-slate-200 text-slate-500 line-through" title="${staleReason}">${rating}${ratingModifiers(r)}</span>${structuralSubline}`;
+          return `<span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] bg-slate-200 text-slate-500 line-through" title="${staleReason}">${rating}${ratingModifiers(r)}</span>${structuralSubline}`;
         }
-        const eodBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] ${cls}" title="${subscriberWhy}">${rating}${ratingModifiers(r)}</span>${structuralSubline}`;
+        // tip-click: tapping the badge shows the same sentence as the hover
+        // title. DON'T CHASE also carries a visible (i) so the definition
+        // is discoverable without hovering.
+        const chaseCue = rating === "DON'T CHASE" ? ' <span aria-hidden="true" class="ml-1 font-normal">&#9432;</span>' : '';
+        const eodBadge = `<span class="tip-click inline-flex items-center px-2 py-0.5 rounded text-[12px] ${cls}" title="${subscriberWhy}">${rating}${chaseCue}${ratingModifiers(r)}</span>${structuralSubline}`;
 
         // Intraday overlay: when r._intradayRating is set (populated by
         // the Intraday overlay button), render a second badge below the
@@ -718,12 +793,12 @@
           return `
             <div class="${containerCls}">
               <div class="flex items-center gap-1">
-                <span class="text-[9px] uppercase tracking-wide text-slate-400">EOD</span>
+                <span class="text-[12px] uppercase tracking-wide text-slate-500">EOD</span>
                 ${eodBadge}
               </div>
               <div class="flex items-center gap-1" title="${iReason}">
-                <span class="text-[9px] uppercase tracking-wide ${differs ? 'text-purple-700 font-semibold' : 'text-slate-400'}">${arrow} Live ${priceTxt}${changeTxt}</span>
-                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] ${iCls}">${iRating}</span>
+                <span class="text-[12px] uppercase tracking-wide ${differs ? 'text-purple-700 font-semibold' : 'text-slate-500'}">${arrow} Live ${priceTxt}${changeTxt}</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-[12px] ${iCls}">${iRating}</span>
               </div>
             </div>
           `;
@@ -736,7 +811,7 @@
       // (sell zone), middle 50% is slate. Marker color matches its zone.
       function riskRangeCellHtml(r) {
         if (!Number.isFinite(r.lrr) || !Number.isFinite(r.trr) || !Number.isFinite(r.range_pos)) {
-          return '<span class="text-slate-400 text-xs">—</span>';
+          return '<span class="text-slate-500 text-xs">—</span>';
         }
         const pos = Math.max(0, Math.min(1, r.range_pos));
         const markerLeftPct = (pos * 100).toFixed(1);
@@ -753,7 +828,7 @@
             <div class="relative w-24 h-2.5 rounded overflow-hidden bg-slate-100" style="background: linear-gradient(to right, rgb(220,252,231) 0%, rgb(220,252,231) 25%, rgb(241,245,249) 25%, rgb(241,245,249) 75%, rgb(254,226,226) 75%, rgb(254,226,226) 100%);">
               <div class="absolute top-0 w-0.5 h-full ${zoneColor}" style="left:${markerLeftPct}%;"></div>
             </div>
-            <div class="text-[9px] mono text-slate-500 leading-tight">${lrrTxt} – ${trrTxt}</div>
+            <div class="text-[12px] mono text-slate-500 leading-tight">${lrrTxt} – ${trrTxt}</div>
           </div>
         `;
       }
@@ -794,8 +869,8 @@
           ? `<button class="ai-take-btn text-blue-600 hover:underline" data-symbol="${r.symbol}">Get AI take</button>
              <div class="mt-1 flex gap-2 items-center">
                <button class="ai-take-fresh-btn text-xs text-slate-500 hover:text-blue-700" data-symbol="${r.symbol}" title="Bypass cache and pull a fresh Claude analysis against the latest FMP bar">Pull fresh</button>
-               <span class="text-xs text-slate-300">·</span>
-               <button class="custom-clear-btn text-xs text-slate-400 hover:text-red-600">Clear</button>
+               <span class="text-xs text-slate-500">·</span>
+               <button class="custom-clear-btn text-xs text-slate-500 hover:text-red-600">Clear</button>
              </div>`
           : `<button class="ai-take-btn text-blue-600 hover:underline" data-symbol="${r.symbol}">Get AI take</button>
              <div class="mt-1">
@@ -806,7 +881,7 @@
         // schemas when the scoring rubric changes.
         const conv = r._conviction;
         const convClass = conv == null || !Number.isFinite(conv)
-          ? 'text-slate-400'
+          ? 'text-slate-500'
           : conv >= 2.5 ? 'text-emerald-700 font-semibold'
           : conv >= 1.0 ? 'text-emerald-600'
           : conv <= -2.5 ? 'text-red-700 font-semibold'
@@ -819,7 +894,7 @@
         // ago and may not match current market conditions. Subscribers
         // shouldn't trade on these.
         const staleChip = r._isStale
-          ? `<div class="mt-0.5"><span class="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300" title="This row hasn't refreshed in ${r._weekdaysOld} weekdays. Underlying market conditions have likely moved since then.">⚠ stale ${r._weekdaysOld}d</span></div>`
+          ? `<div class="mt-0.5"><span class="inline-flex items-center text-[12px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300" title="This row hasn't refreshed in ${r._weekdaysOld} weekdays. Underlying market conditions have likely moved since then.">⚠ stale ${r._weekdaysOld}d</span></div>`
           : '';
         // 1880 Quant Analyzer column order:
         //   Symbol | Price | List | Rating | [Fractals group: 15-Day,
@@ -843,7 +918,7 @@
               ${fmtConviction(conv)}
               ${convictionHistoryHtml(r.conviction_history)}
             </td>
-            <td class="col-group-fractals px-2 py-2 text-xs font-medium border-r border-slate-100 ${MOOD_COLOR[mood] || 'text-slate-700'}">${MOOD_LABEL[mood] || mood}</td>
+            <td class="col-group-fractals px-2 py-2 text-xs font-medium border-r border-slate-100 ${MOOD_COLOR[mood] || 'text-slate-700'}">${MOOD_TIP[mood] ? `<span class="tip" title="${MOOD_TIP[mood]}">${MOOD_LABEL[mood] || mood}</span>` : (MOOD_LABEL[mood] || mood)}</td>
             <td class="col-group-trend px-2 py-2 text-center">${smaPill(r.price, r.sma_15, '15')}</td>
             <td class="col-group-trend px-2 py-2 text-center">${smaPill(r.price, r.sma_62, '62')}</td>
             <td class="col-group-trend px-2 py-2 text-center border-r border-slate-100">${smaPill(r.price, r.sma_200, '200')}</td>
@@ -1275,7 +1350,7 @@
         try {
           const data = await fetchAITake(symbol, refresh);
           const rendered = renderMarkdown(data.text || '');
-          const generated = data.generatedAt ? new Date(data.generatedAt).toLocaleString() : '';
+          const generated = data.generatedAt ? new Date(data.generatedAt).toLocaleString('en-US', { ...DATE_FMT, hour: 'numeric', minute: '2-digit' }) : '';
           // Footer surfaces both timestamps the subscriber cares about:
           //   - Data as of: the trading-day close the analysis was built
           //     against (the real "age" of the inputs)
@@ -1438,12 +1513,8 @@
           // Count stale rows for the global header warning.
           const staleCount = allScores.filter(r => r._isStale).length;
           if (staleCount > 0) {
-            els.rowStaleCount.textContent = String(staleCount);
-            els.rowStaleWarning.classList.remove('hidden');
             console.warn(`[kerry-scores] ${staleCount} stale rows detected (>${STALE_THRESHOLD_WEEKDAYS_CLIENT} weekdays old):`,
               allScores.filter(r => r._isStale).map(r => `${r.symbol} (${r._weekdaysOld}d)`));
-          } else {
-            els.rowStaleWarning.classList.add('hidden');
           }
           attachPercentiles(allScores);
           // Header freshness banner. The big bold "Rating column reflects"
@@ -1457,27 +1528,31 @@
           // schedule of 1-5 weekdays explicitly skips Sat/Sun).
           if (data.lastScanned) {
             const scanDate = new Date(data.lastScanned);
-            const dateShort = scanDate.toLocaleDateString('en-US', {
-              weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
-            });
+            const dateShort = fmtDate(scanDate);
             els.lastScannedLabel.textContent = dateShort + ' close';
             els.lastScanned.textContent = `Scanned ${scanDate.toLocaleString('en-US', {
-              month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+              ...DATE_FMT, hour: 'numeric', minute: '2-digit',
             })}`;
             // Column header sub-label: explicit "as of [date]" under the
             // Price header so subscribers can't mistake yesterday's close
             // for an intraday quote. Format intentionally short (e.g.
             // "Jun 2 close") to fit under the column header.
             if (els.priceAsOfLabel) {
-              els.priceAsOfLabel.textContent = scanDate.toLocaleDateString('en-US', {
-                month: 'short', day: 'numeric',
-              }) + ' close';
+              els.priceAsOfLabel.textContent = dateShort + ' close';
             }
             const ageHrs = (Date.now() - scanDate.getTime()) / 3600000;
             const dayOfWeek = new Date().getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
             const isWeekendCatchUp = dayOfWeek === 1 && ageHrs < 80; // Mon, <~3.3d
             const stale = ageHrs > 36 && !isWeekendCatchUp;
-            els.stalenessWarning.classList.toggle('hidden', !stale);
+            // Full-width banner at the top of the page. Same two conditions
+            // as the old header chips: the whole scan is older than usual,
+            // or individual rows have stopped refreshing.
+            const parts = [];
+            if (stale) parts.push(`The Ratings on this page reflect the ${dateShort} close and have not refreshed on schedule. The next scan runs around 22:00 UTC on weekdays.`);
+            if (staleCount > 0) parts.push(`${staleCount} symbol${staleCount === 1 ? ' has' : 's have'} not refreshed in more than 3 weekdays; ${staleCount === 1 ? 'it is' : 'they are'} marked \u201c\u26A0 stale\u201d in the table.`);
+            if (parts.length && !stale) parts.push(`Data date for the rest of the table: ${dateShort}.`);
+            els.staleBannerText.textContent = parts.join(' ');
+            els.staleBanner.classList.toggle('hidden', parts.length === 0);
           } else {
             els.lastScannedLabel.textContent = 'no scan yet';
             els.lastScanned.textContent = '—';
@@ -1490,6 +1565,42 @@
           els.status.innerHTML = `<div class="text-red-700">Failed to load scores: ${e.message}</div>`;
         }
       }
+
+      // ---------- Definitions on tap / click / keyboard focus ----------
+      // Hover already shows the native title. Touch screens and keyboards
+      // have no hover, so the same text goes into #tip-pop.
+      const tipPop = document.getElementById('tip-pop');
+      let tipFor = null;
+      function showTip(el) {
+        const text = el.getAttribute('title');
+        if (!text) return;
+        tipPop.textContent = text;
+        tipPop.hidden = false;
+        const r = el.getBoundingClientRect();
+        const pw = tipPop.offsetWidth, ph = tipPop.offsetHeight;
+        const left = Math.min(Math.max(8, r.left), window.innerWidth - pw - 8);
+        let top = r.bottom + 6;
+        if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+        tipPop.style.left = left + 'px';
+        tipPop.style.top = top + 'px';
+        tipFor = el;
+      }
+      function hideTip() { tipPop.hidden = true; tipFor = null; }
+      // Capture phase, so an (i) button inside a sortable header shows its
+      // definition without also re-sorting the table.
+      document.addEventListener('click', (e) => {
+        const el = e.target.closest ? e.target.closest('.info-btn, .tip, .tip-click') : null;
+        if (!el) { hideTip(); return; }
+        if (el.classList.contains('info-btn')) { e.stopPropagation(); e.preventDefault(); }
+        showTip(el);
+      }, true);
+      document.addEventListener('focusin', (e) => {
+        const el = e.target.closest ? e.target.closest('.info-btn, .tip[tabindex]') : null;
+        if (el) showTip(el);
+      });
+      document.addEventListener('focusout', (e) => { if (tipFor && e.target === tipFor) hideTip(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+      window.addEventListener('scroll', hideTip, true);
 
       load();
     </script>
